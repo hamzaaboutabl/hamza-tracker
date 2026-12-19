@@ -524,7 +524,11 @@ const SUBJECT_COURSES=[
 const attendanceSchedule={
   Saturday:[
     {id:'sat-computers-lecture',pillar:'College',kind:'Lecture',label:'Introduction to Computers',time:'College block 09:00–13:00'},
-    {id:'sat-english-lecture',pillar:'College',kind:'Lecture',label:'English Language',time:'College block 09:00–13:00'}
+    {id:'sat-english-lecture',pillar:'College',kind:'Lecture',label:'English Language',time:'College block 09:00–13:00'},
+    {id:'sat-german-course',pillar:'German',kind:'Course',label:'German A1',time:'Course schedule · Saturday'}
+  ],
+  Tuesday:[
+    {id:'tue-german-course',pillar:'German',kind:'Course',label:'German A1',time:'Course schedule · Tuesday'}
   ],
   Monday:[
     {id:'mon-accounting-lecture',pillar:'College',kind:'Lecture',label:'Principles of Accounting',courseEligible:true,time:'College block 09:00–15:00'},
@@ -539,6 +543,7 @@ const attendanceSchedule={
   ]
 };
 const GERMAN_START='2026-10-12';
+const GERMAN_SCHEDULE_CHANGE_DATE='2026-12-19';
 const GERMAN_COURSE_WEEKLY_HOURS=5;
 const GERMAN_STUDY_WEEKLY_HOURS=4;
 const TRAINING_ATTENDANCE_ID='training-session';
@@ -692,7 +697,7 @@ function assistantContext(){
     selectedDateSubjectCourses:data.courseLogs?.[activeDate]||{},
     selectedDateExceptions:data.days?.[activeDate]?.exceptions||{},
     recentStudy,
-    german:{starts:GERMAN_START,courseHoursPerWeek:GERMAN_COURSE_WEEKLY_HOURS,studyHoursPerWeek:GERMAN_STUDY_WEEKLY_HOURS},
+    german:{starts:GERMAN_START,courseScheduleChangeDate:GERMAN_SCHEDULE_CHANGE_DATE,courseDaysBeforeChange:['Monday','Thursday'],courseDaysFromChange:['Saturday','Tuesday'],courseHoursPerWeek:GERMAN_COURSE_WEEKLY_HOURS,studyHoursPerWeek:GERMAN_STUDY_WEEKLY_HOURS},
     note:'Diary/Entries text and session notes are intentionally excluded from automatic AI context.'
   };
 }
@@ -897,8 +902,11 @@ function germanStudyHours(date){
 function totalGermanStudyHours(dates){return dates.reduce((s,d)=>s+germanStudyHours(d),0)}
 function totalHours(dates,pillar){return dates.reduce((s,d)=>s+sessionHours(d,pillar),0)}
 function scheduledAttendance(date,pillar=null){
-  let items=attendanceSchedule[dayName(date)]||[];
+  const day=dayName(date);
+  let items=attendanceSchedule[day]||[];
   if(!germanActive(date))items=items.filter(x=>x.pillar!=='German');
+  else if(String(date)<GERMAN_SCHEDULE_CHANGE_DATE)items=items.filter(x=>x.pillar!=='German'||['Monday','Thursday'].includes(day));
+  else items=items.filter(x=>x.pillar!=='German'||['Saturday','Tuesday'].includes(day));
   return pillar?items.filter(x=>x.pillar===pillar):items;
 }
 function attendanceStatus(date,id){return data.attendance?.[date]?.[id]||null}
