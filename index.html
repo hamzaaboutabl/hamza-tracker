@@ -1173,7 +1173,7 @@ function renderToday(){
     const actions=whole
       ? '<div class="callout" style="margin-top:9px">Called off. Clear it above if that changes.</div>'
       : `<div class="attendance-actions">
-          <button type="button" class="attend-yes" data-attendance="${x.id}|present">Attended College</button>
+          <button type="button" class="attend-yes" data-attendance="${x.id}|present">${x.pillar==='German'?'Attended German course':'Attended College'}</button>
           <button type="button" class="attend-no" data-attendance="${x.id}|absent">Missed</button>
           <button type="button" class="attend-cancel" data-attendance="${x.id}|cancelled">Called off</button>
           <button type="button" class="attend-clear" data-attendance="${x.id}|clear" aria-label="Clear attendance">×</button>
