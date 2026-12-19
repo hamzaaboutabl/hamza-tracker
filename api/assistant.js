@@ -5,6 +5,7 @@ const SUPABASE_KEY = 'sb_publishable_oG0bcYmr6nijxKeY02U0YA_iHnp79gZ';
 const MODEL = 'gemini-3.8-flash';
 const PILLARS = ['College','Study','German','Training','Walking'];
 const GERMAN_START = '2026-10-12';
+const GERMAN_SCHEDULE_CHANGE_DATE = '2026-12-19';
 const GERMAN_COURSE_WEEKLY_HOURS = 5;
 const GERMAN_STUDY_WEEKLY_HOURS = 4;
 const TRAINING_ATTENDANCE_ID = 'training-session';
@@ -17,7 +18,11 @@ const SUBJECT_COURSES = {
 const ATTENDANCE = {
   Saturday: [
     { id:'sat-computers-lecture', pillar:'College', label:'Introduction to Computers lecture' },
-    { id:'sat-english-lecture', pillar:'College', label:'English Language lecture' }
+    { id:'sat-english-lecture', pillar:'College', label:'English Language lecture' },
+    { id:'sat-german-course', pillar:'German', label:'German A1 course' }
+  ],
+  Tuesday: [
+    { id:'tue-german-course', pillar:'German', label:'German A1 course' }
   ],
   Monday: [
     { id:'mon-accounting-lecture', pillar:'College', label:'Principles of Accounting lecture', courseEligible:true },
@@ -40,6 +45,13 @@ function validDate(s) {
 }
 function weekday(s) {
   return new Date(String(s) + 'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'});
+}
+function scheduledAttendance(date) {
+  const day = weekday(date);
+  let items = ATTENDANCE[day] || [];
+  if (date < GERMAN_START) return items.filter(x => x.pillar !== 'German');
+  if (date < GERMAN_SCHEDULE_CHANGE_DATE) return items.filter(x => x.pillar !== 'German' || ['Monday','Thursday'].includes(day));
+  return items.filter(x => x.pillar !== 'German' || ['Saturday','Tuesday'].includes(day));
 }
 function uid(prefix='x') {
   return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
@@ -132,6 +144,7 @@ function recentContext(payload, selectedDate) {
     today:isoDate(),
     selectedDate:validDate(selectedDate)?selectedDate:null,
     attendanceSchedule:ATTENDANCE,
+    germanCourseScheduleChangeDate:GERMAN_SCHEDULE_CHANGE_DATE,
     trainingAttendanceId:TRAINING_ATTENDANCE_ID,
     recentSessions:sessions,
     recentAttendance:attendance,
@@ -141,7 +154,7 @@ function recentContext(payload, selectedDate) {
     rules:{
       scoring:'College attendance and German course attendance are attendance-based. Training contributes a composite of 50% attendance and 50% completed scheduled hours. These three categories are equally weighted when data exists.',
       college:'attendance-based from the real college schedule. Accounting, Management, and Statistics can be logged as subject courses on any day Saturday through Thursday; Friday course logging is unavailable. A course log replaces College attendance only when that same subject has a scheduled College session on that date. On other days it is recorded separately and does not change the College score. Computers and English have no course replacement.',
-      germanCourse:'attendance-based, starts 2026-10-12',
+      germanCourse:'attendance-based, starts 2026-10-12. It met Monday and Thursday through 2026-12-18; from 2026-12-19 onward it meets Saturday and Tuesday. Historical dates retain the old schedule.',
       training:'50% attendance + 50% scheduled completed hours. Weekly scheduled target is 18 hours: Saturday 3h, Sunday 4h, Tuesday 4h, Wednesday 4h, Thursday 3h. Monday and Friday are optional extras and do not add to the scheduled-hours target. Called-off days are excluded.',
       study:'hours are logged for information only and never scored',
       germanStudy:'hours are logged for information only and never scored; starts 2026-10-12',
@@ -217,7 +230,7 @@ function executeOperation(payload, op, userMessage) {
       return {ok:true,summary:`Training: ${op.status} on ${date}`};
     }
 
-    const scheduled = ATTENDANCE[weekday(date)] || [];
+    const scheduled = scheduledAttendance(date);
     const item = scheduled.find(x => x.id === op.item_id);
     if (!item) return {ok:false,error:'That College/German attendance item is not scheduled on that date.'};
     if (item.pillar === 'German' && date < GERMAN_START) return {ok:false,error:'German course tracking starts on 2026-10-12.'};
@@ -386,7 +399,7 @@ export default async function handler(req,res) {
       'You can answer questions and edit the signed-in user\'s tracker with the edit_tracker tool.',
       'Performance scoring uses College attendance, German course attendance, and Training. Training is 50% attendance and 50% completed scheduled hours. Study and German self-study hours are informational only.',
       'Training has an 18-hour weekly target: Saturday 3h, Sunday 4h, Tuesday 4h, Wednesday 4h, Thursday 3h. Monday and Friday are optional extras and do not increase the scheduled-hours score.',
-      'College attendance comes from the actual College lecture/section schedule. For Accounting, Management, and Statistics, completing the subject course in person or watching it online can replace the corresponding College session and counts as present. Computers and English have no course replacement. German course attendance starts on 2026-10-12. Default Training days are Saturday, Sunday, Tuesday, Wednesday, and Thursday. There is no default Training on Monday or Friday. Use item_id training-session for Training attendance.',
+      'College attendance comes from the actual College lecture/section schedule. For Accounting, Management, and Statistics, completing the subject course in person or watching it online can replace the corresponding College session and counts as present. Computers and English have no course replacement. German course attendance starts on 2026-10-12; its schedule was Monday/Thursday through 2026-12-18 and changes to Saturday/Tuesday from 2026-12-19 onward. Use the date-specific schedule, preserving historical days. Default Training days are Saturday, Sunday, Tuesday, Wednesday, and Thursday. There is no default Training on Monday or Friday. Use item_id training-session for Training attendance.',
       'If the user says they trained, mark Training present even on Monday or Friday; those days are optional extras rather than expected sessions. If they skipped a planned default Training day, mark it absent. If the coach/gym called off a default Training day, mark it cancelled/external and it must not hurt the score. Never mark Monday or Friday missed/cancelled merely because no Training happened there.',
       'Study and German self-study may be logged in hours for information only. Walking is a separate optional activity logged by duration in hours; it is informational only and never affects Training or performance scores. Training hours count toward the scheduled-hours half of the Training score. Never invent hours.',
       'Never invent attendance, dates, subjects, or hours. Ask one concise clarification when a needed fact is missing.',
