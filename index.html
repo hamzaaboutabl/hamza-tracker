@@ -404,7 +404,7 @@ body{
   </div>
 
   <div class="card" id="subjectCourseCard" style="margin-top:12px" hidden>
-    <div class="section-head"><div><h3>Subject courses</h3><p>Log Accounting, Management, or Statistics on any day except Friday. If there is a matching College class today, this also counts as its course replacement.</p></div></div>
+    <div class="section-head"><div><h3>Subject courses</h3><p>Log Accounting, Management, or Statistics separately. You can attend both the course and College on the same day.</p></div></div>
     <div id="subjectCourseGrid" class="attendance-grid"></div>
   </div>
 
@@ -685,7 +685,7 @@ function assistantContext(){
     selectedDay:dayName(activeDate),
     scores,
     attendanceScoring:{
-      rule:'College and German course are scored by attendance only. For Accounting, Management, and Statistics, completing the subject course in person or watching it online can replace attending the corresponding College session and counts as present. Introduction to Computers and English can only be marked as attended at College. Training is scored 50% attendance and 50% completed scheduled hours. Called-off items are excluded. Study hours and German self-study hours are informational only. Training is expected on Saturday, Sunday, Tuesday, Wednesday, and Thursday; Monday and Friday training is optional and does not add to the scheduled-hours score.',
+      rule:'College attendance and subject-course attendance are independent. For Accounting, Management, and Statistics, log College attendance and subject-course attendance separately; attending a course in person or online never replaces College attendance. Only a College status of present counts as College attendance. Introduction to Computers and English are College-only. German course is scored by attendance only. Training is scored 50% attendance and 50% completed scheduled hours. Called-off items are excluded. Study hours and German self-study hours are informational only. Training is expected on Saturday, Sunday, Tuesday, Wednesday, and Thursday; Monday and Friday training is optional and does not add to the scheduled-hours score.',
       thisWeek:{
         college:attendanceCounts(week,'College'),
         germanCourse:attendanceCounts(week,'German'),
@@ -916,21 +916,11 @@ function scheduledSubjectCourseItem(date,subjectId){
   const subject=SUBJECT_COURSES.find(x=>x.id===subjectId);
   return subject?scheduledAttendance(date,'College').find(x=>x.courseEligible&&x.label===subject.label)||null:null;
 }
-function attendanceIsPresent(status){return status==='present'||status==='course_in_person'||status==='course_online'}
-function attendanceStatusLabel(status,pillar='College'){return status==='present'?(pillar==='German'?'Attended German course':'Attended college'):status==='course_in_person'?'Attended subject course':status==='course_online'?'Watched subject course online':status==='absent'?'Missed':status==='cancelled'?'Called off':'Not logged'}
+function attendanceIsPresent(status){return status==='present'}
+function attendanceStatusLabel(status,pillar='College'){return status==='present'?(pillar==='German'?'Attended German course':'Attended college'):status==='course_in_person'||status==='course_online'?'Course logged separately; College not confirmed':status==='absent'?'Missed':status==='cancelled'?'Called off':'Not logged'}
 function setAttendance(date,id,status){
   data.attendance=data.attendance||{};
   data.attendance[date]=data.attendance[date]||{};
-  const item=scheduledAttendance(date,'College').find(x=>x.id===id&&x.courseEligible);
-  const subject=subjectCourseForItem(item);
-  if(subject){
-    data.courseLogs=data.courseLogs||{};
-    data.courseLogs[date]=data.courseLogs[date]||{};
-    if(status==='course_in_person')data.courseLogs[date][subject.id]='in_person';
-    else if(status==='course_online')data.courseLogs[date][subject.id]='online';
-    else delete data.courseLogs[date][subject.id];
-    if(!Object.keys(data.courseLogs[date]).length)delete data.courseLogs[date];
-  }
   if(status)data.attendance[date][id]=status;
   else delete data.attendance[date][id];
   if(!Object.keys(data.attendance[date]).length)delete data.attendance[date];
@@ -943,15 +933,6 @@ function setSubjectCourse(date,subjectId,mode){
   if(mode)data.courseLogs[date][subjectId]=mode;
   else delete data.courseLogs[date][subjectId];
   if(!Object.keys(data.courseLogs[date]).length)delete data.courseLogs[date];
-  const item=scheduledSubjectCourseItem(date,subjectId);
-  if(item){
-    data.attendance=data.attendance||{};
-    data.attendance[date]=data.attendance[date]||{};
-    if(mode==='in_person')data.attendance[date][item.id]='course_in_person';
-    else if(mode==='online')data.attendance[date][item.id]='course_online';
-    else if(['course_in_person','course_online'].includes(data.attendance[date][item.id]))delete data.attendance[date][item.id];
-    if(!Object.keys(data.attendance[date]).length)delete data.attendance[date];
-  }
   save();
 }
 function trainingExpected(date){return !['Monday','Friday'].includes(dayName(date))}
@@ -1191,24 +1172,15 @@ function renderToday(){
     const statusText=whole?'Called off':attendanceStatusLabel(status,x.pillar);
     const actions=whole
       ? '<div class="callout" style="margin-top:9px">Called off. Clear it above if that changes.</div>'
-      : x.courseEligible
-        ? `<div class="attendance-actions course-options">
-            <button type="button" class="attend-yes" data-attendance="${x.id}|present">College</button>
-            <button type="button" class="attend-course" data-attendance="${x.id}|course_in_person">Course</button>
-            <button type="button" class="attend-online" data-attendance="${x.id}|course_online">Online course</button>
-            <button type="button" class="attend-no" data-attendance="${x.id}|absent">Missed</button>
-            <button type="button" class="attend-cancel" data-attendance="${x.id}|cancelled">Called off</button>
-            <button type="button" class="attend-clear" data-attendance="${x.id}|clear" aria-label="Clear attendance">Clear</button>
-          </div>`
-        : `<div class="attendance-actions">
-            <button type="button" class="attend-yes" data-attendance="${x.id}|present">Attended</button>
-            <button type="button" class="attend-no" data-attendance="${x.id}|absent">Missed</button>
-            <button type="button" class="attend-cancel" data-attendance="${x.id}|cancelled">Called off</button>
-            <button type="button" class="attend-clear" data-attendance="${x.id}|clear" aria-label="Clear attendance">×</button>
-          </div>`;
+      : `<div class="attendance-actions">
+          <button type="button" class="attend-yes" data-attendance="${x.id}|present">Attended College</button>
+          <button type="button" class="attend-no" data-attendance="${x.id}|absent">Missed</button>
+          <button type="button" class="attend-cancel" data-attendance="${x.id}|cancelled">Called off</button>
+          <button type="button" class="attend-clear" data-attendance="${x.id}|clear" aria-label="Clear attendance">×</button>
+        </div>`;
     return `<div class="attendance-card ${pillarClass[x.pillar]}" data-status="${status||''}">
       <h4>${escapeHtml(x.label)}</h4>
-      <div class="attendance-meta">${x.pillar} · ${x.kind}${x.courseEligible?' · course can replace College attendance':''}${x.time?' · '+escapeHtml(x.time):''}</div>
+      <div class="attendance-meta">${x.pillar} · ${x.kind}${x.courseEligible?' · subject course tracked separately':''}${x.time?' · '+escapeHtml(x.time):''}</div>
       ${actions}
       <div class="attendance-status ${status||'unlogged'}">${statusText}</div>
     </div>`;
@@ -1247,7 +1219,7 @@ function renderToday(){
       const matchingClass=!!scheduledSubjectCourseItem(activeDate,subject.id);
       return `<div class="attendance-card college" data-status="${mode||''}">
         <h4>${escapeHtml(subject.label)}</h4>
-        <div class="attendance-meta">${matchingClass?'Can replace today\'s College attendance':'Daily course log · no College class today'}</div>
+        <div class="attendance-meta">${matchingClass?'College class scheduled today · separate course log':'Daily course log · no College class today'}</div>
         <div class="subject-course-actions">
           <button type="button" class="attend-course ${mode==='in_person'?'selected':''}" data-subject-course="${subject.id}|in_person" aria-pressed="${mode==='in_person'}">In person</button>
           <button type="button" class="attend-online ${mode==='online'?'selected':''}" data-subject-course="${subject.id}|online" aria-pressed="${mode==='online'}">Online</button>
