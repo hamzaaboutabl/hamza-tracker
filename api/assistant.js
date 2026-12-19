@@ -153,7 +153,7 @@ function recentContext(payload, selectedDate) {
     recentDays:days,
     rules:{
       scoring:'College attendance and German course attendance are attendance-based. Training contributes a composite of 50% attendance and 50% completed scheduled hours. These three categories are equally weighted when data exists.',
-      college:'attendance-based from the real college schedule. Accounting, Management, and Statistics can be logged as subject courses on any day Saturday through Thursday; Friday course logging is unavailable. A course log replaces College attendance only when that same subject has a scheduled College session on that date. On other days it is recorded separately and does not change the College score. Computers and English have no course replacement.',
+      college:'attendance-based from the real college schedule. Accounting, Management, and Statistics subject courses are logged separately on any day Saturday through Thursday; Friday course logging is unavailable. Subject-course attendance never replaces or changes College attendance, even when a College class for that subject is scheduled on the same day. The user may attend both. Computers and English have no separate subject-course logs.',
       germanCourse:'attendance-based, starts 2026-10-12. It met Monday and Thursday through 2026-12-18; from 2026-12-19 onward it meets Saturday and Tuesday. Historical dates retain the old schedule.',
       training:'50% attendance + 50% scheduled completed hours. Weekly scheduled target is 18 hours: Saturday 3h, Sunday 4h, Tuesday 4h, Wednesday 4h, Thursday 3h. Monday and Friday are optional extras and do not add to the scheduled-hours target. Called-off days are excluded.',
       study:'hours are logged for information only and never scored',
@@ -184,7 +184,7 @@ const editTrackerTool = {
             date:{type:'string',description:'YYYY-MM-DD'},
             pillar:{type:'string',enum:['College','Study','German','Training','Walking']},
             item_id:{type:'string',description:'Attendance item id from context. Use training-session for Training.'},
-            status:{type:'string',enum:['present','absent','cancelled','unlogged','course_in_person','course_online'],description:'For eligible scheduled College subjects, course_in_person or course_online replaces College attendance and counts as present.'},
+            status:{type:'string',enum:['present','absent','cancelled','unlogged'],description:'College/German/Training attendance status only. Subject-course attendance is logged independently with set_subject_course.'},
             subject_id:{type:'string',enum:['accounting','management','statistics'],description:'Subject for set_subject_course.'},
             mode:{type:'string',enum:['in_person','online','clear'],description:'For set_subject_course: how the subject course was completed, or clear the log.'},
             active:{type:'boolean',description:'For set_external_exception: true to excuse the commitment, false to clear it.'},
@@ -209,7 +209,7 @@ function executeOperation(payload, op, userMessage) {
 
   if (action === 'set_attendance') {
     if (!validDate(date)) return {ok:false,error:'Invalid attendance date.'};
-    if (!['present','absent','cancelled','unlogged','course_in_person','course_online'].includes(op.status)) return {ok:false,error:'Invalid attendance status.'};
+    if (!['present','absent','cancelled','unlogged'].includes(op.status)) return {ok:false,error:'Invalid attendance status.'};
 
     if (op.item_id === TRAINING_ATTENDANCE_ID || op.pillar === 'Training') {
       if (op.status === 'course_in_person' || op.status === 'course_online') return {ok:false,error:'Training cannot use College subject-course attendance options.'};
@@ -234,24 +234,11 @@ function executeOperation(payload, op, userMessage) {
     const item = scheduled.find(x => x.id === op.item_id);
     if (!item) return {ok:false,error:'That College/German attendance item is not scheduled on that date.'};
     if (item.pillar === 'German' && date < GERMAN_START) return {ok:false,error:'German course tracking starts on 2026-10-12.'};
-    if ((op.status === 'course_in_person' || op.status === 'course_online') && !item.courseEligible) return {ok:false,error:'Only Accounting, Management, and Statistics can use a subject course instead of College attendance.'};
-    if (item.courseEligible) {
-      const subjectId = Object.entries(SUBJECT_COURSES).find(([,label]) => label === item.label)?.[0];
-      if (subjectId) {
-        payload.courseLogs = payload.courseLogs || {};
-        payload.courseLogs[date] = payload.courseLogs[date] || {};
-        if (op.status === 'course_in_person') payload.courseLogs[date][subjectId] = 'in_person';
-        else if (op.status === 'course_online') payload.courseLogs[date][subjectId] = 'online';
-        else delete payload.courseLogs[date][subjectId];
-        if (!Object.keys(payload.courseLogs[date]).length) delete payload.courseLogs[date];
-      }
-    }
     payload.attendance[date] = payload.attendance[date] || {};
     if (op.status === 'unlogged') delete payload.attendance[date][item.id];
     else payload.attendance[date][item.id] = op.status;
     if (!Object.keys(payload.attendance[date]).length) delete payload.attendance[date];
-    const label = op.status === 'course_in_person' ? 'subject course attended in person' : op.status === 'course_online' ? 'subject course watched online' : op.status;
-    return {ok:true,summary:`${item.label}: ${label} on ${date}`};
+    return {ok:true,summary:`${item.label}: ${op.status} on ${date}`};
   }
 
   if (action === 'set_subject_course') {
@@ -266,17 +253,9 @@ function executeOperation(payload, op, userMessage) {
     else payload.courseLogs[date][op.subject_id] = op.mode;
     if (!Object.keys(payload.courseLogs[date]).length) delete payload.courseLogs[date];
     const item = (ATTENDANCE[day] || []).find(x => x.pillar === 'College' && x.courseEligible && x.label === SUBJECT_COURSES[op.subject_id]);
-    if (item) {
-      payload.attendance[date] = payload.attendance[date] || {};
-      const existing = payload.attendance[date][item.id];
-      if (op.mode === 'in_person') payload.attendance[date][item.id] = 'course_in_person';
-      else if (op.mode === 'online') payload.attendance[date][item.id] = 'course_online';
-      else if (['course_in_person','course_online'].includes(existing)) delete payload.attendance[date][item.id];
-      if (!Object.keys(payload.attendance[date]).length) delete payload.attendance[date];
-    }
     const label = SUBJECT_COURSES[op.subject_id];
     const modeLabel = op.mode === 'in_person' ? 'attended in person' : op.mode === 'online' ? 'watched online' : 'log cleared';
-    return {ok:true,summary:`${label}: ${modeLabel} on ${date}${item?' (also updated today\'s College attendance)':''}`};
+    return {ok:true,summary:`${label}: ${modeLabel} on ${date}${item?' (College attendance unchanged)':''}`};
   }
 
   if (action === 'set_external_exception') {
@@ -399,7 +378,7 @@ export default async function handler(req,res) {
       'You can answer questions and edit the signed-in user\'s tracker with the edit_tracker tool.',
       'Performance scoring uses College attendance, German course attendance, and Training. Training is 50% attendance and 50% completed scheduled hours. Study and German self-study hours are informational only.',
       'Training has an 18-hour weekly target: Saturday 3h, Sunday 4h, Tuesday 4h, Wednesday 4h, Thursday 3h. Monday and Friday are optional extras and do not increase the scheduled-hours score.',
-      'College attendance comes from the actual College lecture/section schedule. For Accounting, Management, and Statistics, completing the subject course in person or watching it online can replace the corresponding College session and counts as present. Computers and English have no course replacement. German course attendance starts on 2026-10-12; its schedule was Monday/Thursday through 2026-12-18 and changes to Saturday/Tuesday from 2026-12-19 onward. Use the date-specific schedule, preserving historical days. Default Training days are Saturday, Sunday, Tuesday, Wednesday, and Thursday. There is no default Training on Monday or Friday. Use item_id training-session for Training attendance.',
+      'College attendance comes from the actual College lecture/section schedule. Accounting, Management, and Statistics subject courses are logged separately; attending a course in person or online never replaces College attendance. The user can attend both on the same day, so use set_attendance and set_subject_course independently when both are reported. Computers and English have no separate subject-course logs. German course attendance starts on 2026-10-12; its schedule was Monday/Thursday through 2026-12-18 and changes to Saturday/Tuesday from 2026-12-19 onward. Use the date-specific schedule, preserving historical days. Default Training days are Saturday, Sunday, Tuesday, Wednesday, and Thursday. There is no default Training on Monday or Friday. Use item_id training-session for Training attendance.',
       'If the user says they trained, mark Training present even on Monday or Friday; those days are optional extras rather than expected sessions. If they skipped a planned default Training day, mark it absent. If the coach/gym called off a default Training day, mark it cancelled/external and it must not hurt the score. Never mark Monday or Friday missed/cancelled merely because no Training happened there.',
       'Study and German self-study may be logged in hours for information only. Walking is a separate optional activity logged by duration in hours; it is informational only and never affects Training or performance scores. Training hours count toward the scheduled-hours half of the Training score. Never invent hours.',
       'Never invent attendance, dates, subjects, or hours. Ask one concise clarification when a needed fact is missing.',
